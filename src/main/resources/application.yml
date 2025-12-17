@@ -1,0 +1,46 @@
+server:
+  port: 8080
+  address: 0.0.0.0  # 添加这一行，允许局域网访问
+
+spring:
+  application:
+    name: meeting-management
+  
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/meeting_management
+    username: root
+    password: 123456
+    
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+  # 添加文件上传配置
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 20MB
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath*:mapper/**/*.xml
+
+# 文件上传路径配置 - 修改为相对路径
+file:
+  upload:
+    path: ./uploads/images/meeting-rooms
+    access-path: /uploads/images/meeting-rooms
+
+logging:
+  level:
+    com.meeting: debug
+    org.springframework.security: debug
