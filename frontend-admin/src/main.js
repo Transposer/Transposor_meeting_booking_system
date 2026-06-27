@@ -3,6 +3,8 @@ import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import './styles/global.css'
+import './styles/element-overrides.css'
 import App from './App.vue'
 import router from './router'
 

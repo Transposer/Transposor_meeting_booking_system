@@ -5,10 +5,8 @@ import Home from '../views/Home.vue'
 import RoomList from '../views/RoomList.vue'
 import MyReservations from '../views/MyReservations.vue'
 import CreateReservation from '../views/CreateReservation.vue'
-import TestPage from '../views/TestPage.vue'
-import AdminInit from '../views/AdminInit.vue'
-import { useUserStore } from '../stores/user'
 import Profile from '../views/Profile.vue'
+import { useUserStore } from '../stores/user'
 
 const routes = [
   {
@@ -60,16 +58,6 @@ const routes = [
     name: 'Profile',
     component: Profile,
     meta: { requiresAuth: true }
-  },
-  {
-    path: '/test',
-    name: 'TestPage',
-    component: TestPage
-  },
-  {
-    path: '/admin-init',
-    name: 'AdminInit',
-    component: AdminInit
   }
 ]
 
@@ -78,7 +66,7 @@ const router = createRouter({
   routes
 })
 
-// 路由守卫
+// Route guard
 router.beforeEach((to, from, next) => {
   const userStore = useUserStore()
 

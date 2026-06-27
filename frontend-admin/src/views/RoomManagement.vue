@@ -1,547 +1,484 @@
 <template>
   <div class="room-management">
-    <div class="header">
-      <h2>会议室管理</h2>
-      <div class="header-actions">
-        <el-input
-          v-model="searchKeyword"
-          placeholder="搜索会议室名称、位置、设备"
-          style="width: 250px; margin-right: 10px;"
-          clearable
-          @input="handleSearch"
-        />
-        <el-select v-model="statusFilter" placeholder="状态筛选" style="width: 120px; margin-right: 10px;">
-          <el-option label="所有会议室" value="all" />
-          <el-option label="仅启用" value="enabled" />
-          <el-option label="仅禁用" value="disabled" />
-        </el-select>
-        <el-button type="primary" @click="showCreateDialog">添加会议室</el-button>
+    <!-- Page Header -->
+    <div class="page-header">
+      <AppPageHeader title="会议室管理" />
+      <el-button type="primary" :icon="Plus" @click="openCreateDialog">
+        添加会议室
+      </el-button>
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="filter-bar">
+      <AppSearchInput
+        v-model="searchKeyword"
+        placeholder="搜索会议室名称、位置、设备"
+        class="search-input"
+      />
+      <el-select
+        v-model="statusFilter"
+        placeholder="状态筛选"
+        class="filter-select"
+      >
+        <el-option label="全部" value="all" />
+        <el-option label="启用" value="enabled" />
+        <el-option label="禁用" value="disabled" />
+      </el-select>
+    </div>
+
+    <!-- Loading State -->
+    <AppLoadingSkeleton
+      v-if="loading"
+      variant="table"
+    />
+
+    <!-- Empty State -->
+    <AppEmptyState
+      v-else-if="filteredRooms.length === 0"
+      description="暂无会议室数据"
+    />
+
+    <!-- Desktop Table -->
+    <div v-else-if="isDesktop" class="table-wrapper">
+      <el-table
+        :data="filteredRooms"
+        stripe
+        style="width: 100%"
+        row-key="id"
+        class="room-table"
+      >
+        <el-table-column label="图片" width="90" align="center">
+          <template #default="{ row }">
+            <div v-if="row.imageUrl" class="room-image-cell">
+              <el-image
+                :src="row.imageUrl"
+                fit="cover"
+                class="room-thumb"
+                :preview-src-list="allImageUrls"
+                :initial-index="getImageIndex(row.imageUrl)"
+                preview-teleported
+              >
+                <template #error>
+                  <div class="image-error-placeholder">
+                    <el-icon><Picture /></el-icon>
+                  </div>
+                </template>
+              </el-image>
+            </div>
+            <div v-else class="no-image-cell">
+              <el-icon><Picture /></el-icon>
+              <span>无图片</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="roomName" label="会议室名称" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="location" label="位置" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="capacity" label="容量" width="80" align="center" />
+        <el-table-column prop="equipment" label="设备" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.equipment" :title="row.equipment" class="truncate-text">
+              {{ row.equipment }}
+            </span>
+            <span v-else class="empty-value">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag
+              :type="ROOM_STATUS_MAP[row.status]?.type || 'info'"
+              size="small"
+              effect="plain"
+            >
+              {{ ROOM_STATUS_MAP[row.status]?.text || '未知' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              type="primary"
+              link
+              size="small"
+              @click="openEditDialog(row)"
+            >
+              编辑
+            </el-button>
+            <el-button
+              type="danger"
+              link
+              size="small"
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div v-else class="mobile-grid">
+      <div
+        v-for="room in filteredRooms"
+        :key="room.id"
+        class="mobile-card"
+      >
+        <div class="card-image">
+          <el-image
+            v-if="room.imageUrl"
+            :src="room.imageUrl"
+            fit="cover"
+            class="card-thumb"
+            :preview-src-list="[room.imageUrl]"
+            preview-teleported
+          />
+          <div v-else class="card-no-image">
+            <el-icon :size="32"><Picture /></el-icon>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="card-title">{{ room.roomName }}</div>
+          <div class="card-tag">
+            <el-tag
+              :type="ROOM_STATUS_MAP[room.status]?.type || 'info'"
+              size="small"
+              effect="plain"
+            >
+              {{ ROOM_STATUS_MAP[room.status]?.text || '未知' }}
+            </el-tag>
+          </div>
+          <div class="card-info">
+            <span>位置：{{ room.location }}</span>
+            <span>容量：{{ room.capacity }}人</span>
+          </div>
+          <div v-if="room.equipment" class="card-equipment">
+            设备：{{ room.equipment }}
+          </div>
+          <div class="card-actions">
+            <el-button type="primary" link size="small" @click="openEditDialog(room)">
+              编辑
+            </el-button>
+            <el-button type="danger" link size="small" @click="handleDelete(room)">
+              删除
+            </el-button>
+          </div>
+        </div>
       </div>
     </div>
-    
-    <el-table :data="filteredRooms" style="width: 100%">
-      <el-table-column label="图片" width="100">
-        <template #default="scope">
-          <div v-if="scope.row.imageUrl" class="room-image">
-            <el-image 
-              :src="scope.row.imageUrl" 
-              :preview-src-list="getAllImageUrls()"
-              :initial-index="getImageIndex(scope.row.imageUrl)"
-              fit="cover"
-              style="width: 60px; height: 45px; border-radius: 4px;"
-              :preview-teleported="true"
-            >
-              <template #error>
-                <div class="image-error">
-                  <el-icon><Picture /></el-icon>
-                </div>
-              </template>
-            </el-image>
-          </div>
-          <div v-else class="no-image">
-            <el-icon><Picture /></el-icon>
-            <span>无图片</span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="roomName" label="会议室名称" />
-      <el-table-column prop="location" label="位置" />
-      <el-table-column prop="capacity" label="容量" />
-      <el-table-column prop="equipment" label="设备" />
-      <el-table-column prop="status" label="状态">
-        <template #default="scope">
-          <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
-            {{ scope.row.status === 1 ? '启用' : '禁用' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作">
-        <template #default="scope">
-          <el-button type="primary" size="small" @click="editRoom(scope.row)">
-            编辑
-          </el-button>
-          <el-button type="danger" size="small" @click="deleteRoom(scope.row)">
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <!-- 添加/编辑对话框 -->
-    <el-dialog
-      :title="dialogTitle"
-      v-model="dialogVisible"
-      width="600px"
-    >
-      <el-form :model="roomForm" :rules="rules" ref="roomFormRef" label-width="100px">
-        <el-form-item label="会议室图片">
-          <div class="image-upload-section">
-            <el-upload
-              class="avatar-uploader"
-              :action="uploadAction"
-              :show-file-list="false"
-              :before-upload="beforeUpload"
-              :on-success="handleUploadSuccess"
-              :on-error="handleUploadError"
-              accept=".jpg,.jpeg,.png,.gif"
-            >
-              <div v-if="roomForm.imageUrl" class="image-preview">
-                <el-image 
-                  :src="roomForm.imageUrl" 
-                  :preview-src-list="[roomForm.imageUrl]"
-                  fit="cover"
-                  style="width: 200px; height: 150px; border-radius: 4px;"
-                  :preview-teleported="true"
-                >
-                  <template #error>
-                    <div class="image-error">
-                      <el-icon><Picture /></el-icon>
-                    </div>
-                  </template>
-                </el-image>
-                <div class="image-overlay">
-                  <el-icon><Plus /></el-icon>
-                  <span>更换图片</span>
-                </div>
-              </div>
-              <div v-else class="upload-placeholder">
-                <el-icon class="upload-icon"><Plus /></el-icon>
-                <div class="upload-text">上传会议室图片</div>
-                <div class="upload-hint">支持 JPG、PNG、GIF，小于 5MB</div>
-              </div>
-            </el-upload>
-            <div v-if="roomForm.imageUrl" class="image-actions">
-              <el-button type="danger" size="small" @click="removeImage">删除图片</el-button>
-            </div>
-          </div>
-        </el-form-item>
-        <el-form-item label="会议室名称" prop="roomName">
-          <el-input v-model="roomForm.roomName" />
-        </el-form-item>
-        <el-form-item label="位置" prop="location">
-          <el-input v-model="roomForm.location" />
-        </el-form-item>
-        <el-form-item label="容量" prop="capacity">
-          <el-input-number v-model="roomForm.capacity" :min="1" :max="1000" />
-        </el-form-item>
-        <el-form-item label="设备" prop="equipment">
-          <el-input v-model="roomForm.equipment" type="textarea" :rows="3" />
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="roomForm.status">
-            <el-radio :label="1">启用</el-radio>
-            <el-radio :label="0">禁用</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
-      
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="loading">
-          确定
-        </el-button>
-      </template>
-    </el-dialog>
+
+    <!-- Room Form Dialog -->
+    <RoomFormDialog
+      :visible="dialogVisible"
+      :room="editingRoom"
+      @update:visible="dialogVisible = $event"
+      @saved="loadRooms"
+    />
   </div>
 </template>
 
-<script>
-import { ref, reactive, onMounted, computed } from 'vue'
-import api from '../utils/api'
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Picture, Plus } from '@element-plus/icons-vue'
+import { Plus, Picture } from '@element-plus/icons-vue'
+import api from '../utils/api'
+import { ROOM_STATUS_MAP } from '../utils/constants'
+import RoomFormDialog from '../components/rooms/RoomFormDialog.vue'
+import AppPageHeader from '../components/common/AppPageHeader.vue'
+import AppCard from '../components/common/AppCard.vue'
+import AppSearchInput from '../components/common/AppSearchInput.vue'
+import AppLoadingSkeleton from '../components/common/AppLoadingSkeleton.vue'
+import AppEmptyState from '../components/common/AppEmptyState.vue'
 
-export default {
-  name: 'RoomManagement',
-  components: {
-    Picture,
-    Plus
-  },
-  setup() {
-    const rooms = ref([])
-    const searchKeyword = ref('')
-    const statusFilter = ref('all') // 默认显示所有会议室
-    const dialogVisible = ref(false)
-    const loading = ref(false)
-    const isEdit = ref(false)
-    const roomFormRef = ref()
-    
-    // 上传配置
-    const uploadAction = ref('/api/room/upload-image')
-    
-    // 计算属性：根据筛选条件过滤会议室
-    const filteredRooms = computed(() => {
-      let filtered = rooms.value
-      
-      // 状态筛选
-      if (statusFilter.value === 'enabled') {
-        filtered = filtered.filter(room => room.status === 1)
-      } else if (statusFilter.value === 'disabled') {
-        filtered = filtered.filter(room => room.status === 0)
-      }
-      
-      // 搜索关键词筛选
-      if (searchKeyword.value) {
-        const keyword = searchKeyword.value.toLowerCase()
-        filtered = filtered.filter(room => 
-          (room.roomName && room.roomName.toLowerCase().includes(keyword)) ||
-          (room.location && room.location.toLowerCase().includes(keyword)) ||
-          (room.equipment && room.equipment.toLowerCase().includes(keyword))
-        )
-      }
-      
-      return filtered
-    })
-    
-    const roomForm = reactive({
-      id: null,
-      roomName: '',
-      location: '',
-      capacity: 10,
-      equipment: '',
-      imageUrl: '',
-      status: 1
-    })
-    
-    const rules = {
-      roomName: [
-        { required: true, message: '请输入会议室名称', trigger: 'blur' }
-      ],
-      location: [
-        { required: true, message: '请输入位置', trigger: 'blur' }
-      ],
-      capacity: [
-        { required: true, message: '请输入容量', trigger: 'blur' }
-      ]
-    }
-    
-    const dialogTitle = ref('添加会议室')
-    
-    const loadRooms = async () => {
-      try {
-        // 使用新的接口获取所有会议室（包括禁用状态）
-        const response = await api.get('/room/all')
-        if (response.code === 200) {
-          rooms.value = response.data
-        } else {
-          // 如果新接口失败，尝试使用旧接口
-          const fallbackResponse = await api.get('/room/list')
-          if (fallbackResponse.code === 200) {
-            rooms.value = fallbackResponse.data
-          }
-        }
-      } catch (error) {
-        ElMessage.error('加载会议室列表失败')
-        // 如果新接口失败，尝试使用旧接口
-        try {
-          const fallbackResponse = await api.get('/room/list')
-          if (fallbackResponse.code === 200) {
-            rooms.value = fallbackResponse.data
-          }
-        } catch (fallbackError) {
-          ElMessage.error('备用接口也加载失败')
-        }
-      }
-    }
-    
-    // 图片上传相关方法
-    const beforeUpload = (file) => {
-      const isImage = /\.(jpg|jpeg|png|gif)$/i.test(file.name)
-      const isLt5M = file.size / 1024 / 1024 < 5
+const rooms = ref([])
+const loading = ref(true)
+const searchKeyword = ref('')
+const statusFilter = ref('all')
+const dialogVisible = ref(false)
+const editingRoom = ref(null)
 
-      if (!isImage) {
-        ElMessage.error('只能上传图片文件!')
-        return false
+// Responsive detection
+const windowWidth = ref(window.innerWidth)
+const isDesktop = computed(() => windowWidth.value >= 768)
+
+const onResize = () => {
+  windowWidth.value = window.innerWidth
+}
+
+onMounted(() => {
+  window.addEventListener('resize', onResize)
+  loadRooms()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
+})
+
+// Image preview
+const allImageUrls = computed(() => {
+  return rooms.value
+    .filter(r => r.imageUrl)
+    .map(r => r.imageUrl)
+})
+
+const getImageIndex = (url) => {
+  return allImageUrls.value.indexOf(url)
+}
+
+// Filtered rooms
+const filteredRooms = computed(() => {
+  let result = rooms.value
+
+  // Status filter
+  if (statusFilter.value === 'enabled') {
+    result = result.filter(r => r.status === 1)
+  } else if (statusFilter.value === 'disabled') {
+    result = result.filter(r => r.status === 0)
+  }
+
+  // Text search
+  if (searchKeyword.value) {
+    const kw = searchKeyword.value.toLowerCase()
+    result = result.filter(r =>
+      (r.roomName && r.roomName.toLowerCase().includes(kw)) ||
+      (r.location && r.location.toLowerCase().includes(kw)) ||
+      (r.equipment && r.equipment.toLowerCase().includes(kw))
+    )
+  }
+
+  return result
+})
+
+// Load data
+const loadRooms = async () => {
+  loading.value = true
+  try {
+    const res = await api.get('/room/all')
+    if (res.code === 200) {
+      rooms.value = res.data
+    } else {
+      ElMessage.error(res.message || '加载会议室列表失败')
+    }
+  } catch (err) {
+    ElMessage.error(err.message || '加载会议室列表失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+// Dialog actions
+const openCreateDialog = () => {
+  editingRoom.value = null
+  dialogVisible.value = true
+}
+
+const openEditDialog = (room) => {
+  editingRoom.value = { ...room }
+  dialogVisible.value = true
+}
+
+// Delete
+const handleDelete = async (room) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除会议室「${room.roomName}」吗？此操作不可撤销。`,
+      '删除确认',
+      {
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        type: 'warning'
       }
-      if (!isLt5M) {
-        ElMessage.error('图片大小不能超过 5MB!')
-        return false
-      }
-      return true
-    }
-    
-    const handleUploadSuccess = (response) => {
-      if (response.code === 200) {
-        roomForm.imageUrl = response.data
-        ElMessage.success('图片上传成功')
-      } else {
-        ElMessage.error('图片上传失败: ' + response.message)
-      }
-    }
-    
-    const handleUploadError = () => {
-      ElMessage.error('图片上传失败，请重试')
-    }
-    
-    const removeImage = () => {
-      roomForm.imageUrl = ''
-    }
-    
-    const showCreateDialog = () => {
-      isEdit.value = false
-      dialogTitle.value = '添加会议室'
-      resetForm()
-      dialogVisible.value = true
-    }
-    
-    const editRoom = (room) => {
-      isEdit.value = true
-      dialogTitle.value = '编辑会议室'
-      Object.assign(roomForm, room)
-      dialogVisible.value = true
-    }
-    
-    const deleteRoom = async (room) => {
-      try {
-        await ElMessageBox.confirm('确定要删除这个会议室吗？', '提示', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        })
-        
-        const response = await api.delete(`/room/${room.id}`)
-        if (response.code === 200) {
-          ElMessage.success('删除成功')
-          loadRooms()
-        } else {
-          ElMessage.error(response.message)
-        }
-      } catch (error) {
-        if (error !== 'cancel') {
-          ElMessage.error('删除失败')
-        }
-      }
-    }
-    
-    const handleSubmit = async () => {
-      if (!roomFormRef.value) return
-      
-      await roomFormRef.value.validate(async (valid) => {
-        if (valid) {
-          loading.value = true
-          try {
-            let response
-            if (isEdit.value) {
-              response = await api.put('/room/update', roomForm)
-            } else {
-              response = await api.post('/room/create', roomForm)
-            }
-            
-            if (response.code === 200) {
-              ElMessage.success(isEdit.value ? '更新成功' : '创建成功')
-              dialogVisible.value = false
-              loadRooms()
-            } else {
-              ElMessage.error(response.message)
-            }
-          } catch (error) {
-            ElMessage.error(isEdit.value ? '更新失败' : '创建失败')
-          } finally {
-            loading.value = false
-          }
-        }
-      })
-    }
-    
-    const handleSearch = () => {
-      // 搜索功能在计算属性中自动处理
-    }
-    
-    const resetForm = () => {
-      Object.assign(roomForm, {
-        id: null,
-        roomName: '',
-        location: '',
-        capacity: 10,
-        equipment: '',
-        imageUrl: '',
-        status: 1
-      })
-    }
-    
-    // 获取所有图片URL用于预览
-    const getAllImageUrls = () => {
-      return rooms.value
-        .filter(room => room.imageUrl)
-        .map(room => room.imageUrl)
-    }
-    
-    // 获取当前图片在预览列表中的索引
-    const getImageIndex = (currentImageUrl) => {
-      const imageUrls = getAllImageUrls()
-      return imageUrls.indexOf(currentImageUrl)
-    }
-    
-    onMounted(() => {
+    )
+    const res = await api.delete(`/room/${room.id}`)
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
       loadRooms()
-    })
-    
-    return {
-      rooms,
-      searchKeyword,
-      statusFilter,
-      filteredRooms,
-      dialogVisible,
-      loading,
-      isEdit,
-      roomFormRef,
-      roomForm,
-      rules,
-      dialogTitle,
-      uploadAction,
-      beforeUpload,
-      handleUploadSuccess,
-      handleUploadError,
-      removeImage,
-      showCreateDialog,
-      editRoom,
-      deleteRoom,
-      handleSubmit,
-      handleSearch,
-      getAllImageUrls,
-      getImageIndex,
+    } else {
+      ElMessage.error(res.message || '删除失败')
+    }
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error(err.message || '删除失败')
     }
   }
 }
 </script>
 
 <style scoped>
-.room-management h2 {
-  margin-bottom: 20px;
-  color: #333;
+.room-management {
+  padding: var(--space-6);
+  max-width: var(--content-max-width, 1400px);
+  margin: 0 auto;
 }
 
-.header {
+.page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
-.header-actions {
+/* Filter bar */
+.filter-bar {
   display: flex;
   align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  flex-wrap: wrap;
 }
 
-/* 图片相关样式 */
-.room-image {
-  display: flex;
-  justify-content: center;
-  align-items: center;
+.search-input {
+  width: 280px;
 }
 
-.no-image {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: #999;
-  font-size: 12px;
+.filter-select {
+  width: 130px;
 }
 
-.no-image .el-icon {
-  font-size: 24px;
-  margin-bottom: 4px;
-}
-
-.image-upload-section {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.avatar-uploader {
-  border: 1px dashed #d9d9d9;
-  border-radius: 6px;
-  cursor: pointer;
-  position: relative;
+/* Table */
+.table-wrapper {
+  background: var(--color-bg-card, #FFFFFF);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
   overflow: hidden;
-  transition: border-color 0.3s;
-  margin-bottom: 10px;
 }
 
-.avatar-uploader:hover {
-  border-color: #409eff;
+.room-table {
+  width: 100%;
 }
 
-.image-preview {
-  position: relative;
-  width: 200px;
-  height: 150px;
+.room-table :deep(.el-table__header th) {
+  background: var(--color-bg, #F1F5F9);
+  color: var(--color-text-secondary, #6B7280);
+  font-weight: 600;
+  font-size: var(--font-size-sm, 14px);
 }
 
-.image-preview:hover .image-overlay {
-  opacity: 1;
+/* Image column */
+.room-image-cell {
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
-.image-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+.room-thumb {
+  width: 64px;
+  height: 48px;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+  object-fit: cover;
+}
+
+.no-image-cell {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  color: white;
-  opacity: 0;
-  transition: opacity 0.3s;
+  color: var(--color-text-placeholder, #9CA3AF);
+  font-size: var(--font-size-xs, 12px);
+  gap: 2px;
 }
 
-.upload-placeholder {
-  width: 200px;
-  height: 150px;
+.no-image-cell .el-icon {
+  font-size: 22px;
+}
+
+.image-error-placeholder {
+  width: 64px;
+  height: 48px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   align-items: center;
-  color: #8c939d;
+  justify-content: center;
+  background: var(--color-bg, #F1F5F9);
+  border-radius: var(--radius-sm, 6px);
 }
 
-.upload-icon {
-  font-size: 28px;
-  margin-bottom: 8px;
+.truncate-text {
+  display: inline-block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.upload-text {
-  font-size: 14px;
-  margin-bottom: 4px;
+.empty-value {
+  color: var(--color-text-placeholder, #9CA3AF);
 }
 
-.upload-hint {
-  font-size: 12px;
-  color: #c0c4cc;
+/* Mobile cards */
+.mobile-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
 }
 
-.image-actions {
-  margin-top: 10px;
-}
-
-.image-error {
+.mobile-card {
   display: flex;
-  justify-content: center;
-  align-items: center;
+  background: var(--color-bg-card, #FFFFFF);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+  overflow: hidden;
+}
+
+.card-image {
+  width: 120px;
+  min-height: 100px;
+  flex-shrink: 0;
+}
+
+.card-thumb {
   width: 100%;
   height: 100%;
-  background: #f5f5f5;
-  color: #999;
+  object-fit: cover;
 }
 
-/* 为禁用状态的会议室添加特殊样式 */
-.disabled-room {
-  color: #999;
-  text-decoration: line-through;
+.card-no-image {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg, #F1F5F9);
+  color: var(--color-text-placeholder, #9CA3AF);
 }
 
-/* 图片预览样式优化 - 确保完整显示 */
-:deep(.el-image-viewer__img) {
-  max-width: 90vw !important;
-  max-height: 90vh !important;
-  object-fit: contain !important;
+.card-body {
+  flex: 1;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-:deep(.el-image-viewer__mask) {
-  background: rgba(0, 0, 0, 0.8) !important;
+.card-title {
+  font-size: var(--font-size-base, 16px);
+  font-weight: 600;
+  color: var(--color-text-primary, #111827);
+}
+
+.card-tag {
+  margin-bottom: var(--space-1);
+}
+
+.card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--font-size-sm, 14px);
+  color: var(--color-text-secondary, #6B7280);
+}
+
+.card-equipment {
+  font-size: var(--font-size-sm, 14px);
+  color: var(--color-text-secondary, #6B7280);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-actions {
+  margin-top: var(--space-2);
+  display: flex;
+  gap: var(--space-3);
 }
 </style>

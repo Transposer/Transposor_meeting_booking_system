@@ -1,284 +1,367 @@
 <template>
-  <div class="my-reservations">
-    <div class="page-header">
-      <h2>我的预约</h2>
-      <el-button type="primary" @click="goHome">返回主页</el-button>
-    </div>
-    
-    <!-- 筛选区域 -->
-    <div class="filter-section">
-      <!-- 状态筛选 -->
-      <el-select
+  <div class="my-reservations-page">
+    <AppPageHeader title="我的预约" />
+
+    <!-- Filters -->
+    <div class="my-reservations-page__filters">
+      <!-- Status tabs -->
+      <el-radio-group
         v-model="statusFilter"
-        placeholder="按状态筛选"
-        style="width: 120px; margin-right: 10px;"
-        clearable
+        class="my-reservations-page__tabs"
+        @change="loadReservations"
       >
-        <el-option label="所有状态" value="" />
-        <el-option label="待审核" :value="0" />
-        <el-option label="已通过" :value="1" />
-        <el-option label="已拒绝" :value="2" />
-        <el-option label="已取消" :value="3" />
-      </el-select>
-      
-      <!-- 会议室筛选 -->
-      <el-select
-        v-model="roomFilter"
-        placeholder="按会议室筛选"
-        style="width: 180px; margin-right: 10px;"
-        clearable
-        filterable
-      >
-        <el-option label="所有会议室" value="" />
-        <el-option
-          v-for="room in availableRooms"
-          :key="room.id"
-          :label="room.roomName"
-          :value="room.id"
-        />
-      </el-select>
-      
-      <!-- 搜索框 -->
-      <el-input
+        <el-radio-button label="">全部</el-radio-button>
+        <el-radio-button
+          v-for="(cfg, key) in RESERVATION_STATUS_MAP"
+          :key="key"
+          :label="key"
+        >
+          {{ cfg.text }}
+        </el-radio-button>
+      </el-radio-group>
+
+      <!-- Search -->
+      <AppSearchInput
         v-model="searchText"
-        placeholder="搜索会议主题、描述"
-        style="width: 250px;"
-        clearable
-      >
-        <template #prefix>
-          <el-icon><search /></el-icon>
-        </template>
-      </el-input>
+        placeholder="搜索会议主题"
+        class="my-reservations-page__search"
+      />
     </div>
-    
-    <el-table :data="filteredReservations" style="width: 100%">
-      <el-table-column prop="title" label="会议主题" />
-      <el-table-column prop="roomName" label="会议室" />
-      <el-table-column prop="description" label="会议描述" width="200">
-        <template #default="scope">
-          <span v-if="scope.row.description">{{ scope.row.description }}</span>
-          <span v-else style="color: #999;">-</span>
+
+    <!-- Loading -->
+    <AppLoadingSkeleton
+      v-if="loading"
+      variant="table"
+      :count="5"
+      :columns="7"
+    />
+
+    <!-- Empty -->
+    <AppEmptyState
+      v-else-if="filteredReservations.length === 0"
+      title="暂无预约记录"
+      description="您还没有提交任何会议预约"
+      icon="Calendar"
+      action-text="去预约"
+      @action="goToReserve"
+    />
+
+    <!-- Desktop table -->
+    <el-table
+      v-else-if="isDesktop"
+      :data="filteredReservations"
+      class="my-reservations-page__table"
+      stripe
+    >
+      <el-table-column prop="title" label="会议主题" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="roomName" label="会议室" width="140" show-overflow-tooltip />
+      <el-table-column label="时间" width="320">
+        <template #default="{ row }">
+          <div class="time-cell">
+            <span>{{ formatDateTime(row.startTime) }}</span>
+            <span class="time-cell__sep">~</span>
+            <span>{{ formatDateTime(row.endTime) }}</span>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column prop="startTime" label="开始时间">
-        <template #default="scope">
-          {{ formatDateTime(scope.row.startTime) }}
+      <el-table-column prop="attendeeCount" label="参会人数" width="100" align="center" />
+      <el-table-column label="状态" width="100" align="center">
+        <template #default="{ row }">
+          <AppStatusTag :status="row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="endTime" label="结束时间">
-        <template #default="scope">
-          {{ formatDateTime(scope.row.endTime) }}
+      <el-table-column label="审核备注" width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.auditRemark" class="audit-remark">{{ row.auditRemark }}</span>
+          <span v-else class="audit-remark--empty">-</span>
         </template>
       </el-table-column>
-      <el-table-column prop="attendeeCount" label="参会人数" />
-      <el-table-column prop="status" label="状态">
-        <template #default="scope">
-          <el-tag :type="getStatusType(scope.row.status)">
-            {{ getStatusText(scope.row.status) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="auditRemark" label="审核备注">
-        <template #default="scope">
-          <span v-if="scope.row.auditRemark">{{ scope.row.auditRemark }}</span>
-          <span v-else style="color: #999;">-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作">
-        <template #default="scope">
+      <el-table-column label="操作" width="100" align="center" fixed="right">
+        <template #default="{ row }">
           <el-button
-            v-if="scope.row.status === 0"
+            v-if="row.status === 0"
             type="danger"
             size="small"
-            @click="cancelReservation(scope.row)"
+            @click="cancelReservation(row)"
           >
             取消
           </el-button>
-          <span v-else>-</span>
+          <span v-else class="action-empty">-</span>
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- Mobile cards -->
+    <div v-else class="my-reservations-page__cards">
+      <div
+        v-for="item in filteredReservations"
+        :key="item.id"
+        class="reservation-card"
+      >
+        <div class="reservation-card__header">
+          <h4 class="reservation-card__title">{{ item.title }}</h4>
+          <AppStatusTag :status="item.status" />
+        </div>
+        <div class="reservation-card__body">
+          <div class="reservation-card__row">
+            <el-icon><Location /></el-icon>
+            <span>{{ item.roomName }}</span>
+          </div>
+          <div class="reservation-card__row">
+            <el-icon><Timer /></el-icon>
+            <span>{{ formatDateTime(item.startTime) }} ~ {{ formatDateTime(item.endTime) }}</span>
+          </div>
+          <div class="reservation-card__row">
+            <el-icon><User /></el-icon>
+            <span>{{ item.attendeeCount }}人</span>
+          </div>
+          <div v-if="item.auditRemark" class="reservation-card__row reservation-card__remark">
+            <span class="remark-label">审核备注：</span>
+            <span>{{ item.auditRemark }}</span>
+          </div>
+        </div>
+        <div v-if="item.status === 0" class="reservation-card__actions">
+          <el-button type="danger" size="small" @click="cancelReservation(item)">
+            取消预约
+          </el-button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
-<script>
-import { ref, onMounted, computed } from 'vue'
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import api from '../utils/api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { Location, Timer, User } from '@element-plus/icons-vue'
+import { RESERVATION_STATUS_MAP } from '../utils/constants'
+import { formatDateTime } from '../utils/helpers'
+import AppPageHeader from '../components/common/AppPageHeader.vue'
+import AppSearchInput from '../components/common/AppSearchInput.vue'
+import AppLoadingSkeleton from '../components/common/AppLoadingSkeleton.vue'
+import AppEmptyState from '../components/common/AppEmptyState.vue'
+import AppStatusTag from '../components/common/AppStatusTag.vue'
 
-export default {
-  name: 'MyReservations',
-  setup() {
-    const router = useRouter()
-    const userStore = useUserStore()
-    const reservations = ref([])
-    const availableRooms = ref([])
-    const statusFilter = ref('')
-    const roomFilter = ref('')
-    const searchText = ref('')
-    
-    // 计算属性：综合筛选预约
-    const filteredReservations = computed(() => {
-      let filtered = reservations.value
-      
-      // 状态筛选
-      if (statusFilter.value !== '') {
-        filtered = filtered.filter(reservation => 
-          reservation.status === statusFilter.value
-        )
-      }
-      
-      // 会议室筛选
-      if (roomFilter.value) {
-        filtered = filtered.filter(reservation => 
-          reservation.roomId === roomFilter.value
-        )
-      }
-      
-      // 搜索筛选
-      if (searchText.value) {
-        const search = searchText.value.toLowerCase()
-        filtered = filtered.filter(reservation => 
-          (reservation.title && reservation.title.toLowerCase().includes(search)) ||
-          (reservation.description && reservation.description.toLowerCase().includes(search))
-        )
-      }
-      
-      return filtered
+const router = useRouter()
+const userStore = useUserStore()
+
+const reservations = ref([])
+const loading = ref(true)
+const statusFilter = ref('')
+const searchText = ref('')
+const windowWidth = ref(window.innerWidth)
+
+const isDesktop = computed(() => windowWidth.value > 768)
+
+const filteredReservations = computed(() => {
+  let result = reservations.value
+
+  // Status filter (numeric compare since radio-group values are strings)
+  if (statusFilter.value !== '') {
+    const numStatus = Number(statusFilter.value)
+    result = result.filter((r) => r.status === numStatus)
+  }
+
+  // Search by title
+  if (searchText.value) {
+    const q = searchText.value.toLowerCase()
+    result = result.filter((r) => r.title && r.title.toLowerCase().includes(q))
+  }
+
+  return result
+})
+
+function onResize() {
+  windowWidth.value = window.innerWidth
+}
+
+function goToReserve() {
+  router.push('/room-list')
+}
+
+async function loadReservations() {
+  loading.value = true
+  try {
+    const data = await api.get('/reservation/my', {
+      params: { userId: userStore.user.id }
     })
-    
-    const goHome = () => {
-      router.push('/')
-    }
-    
-    const getStatusType = (status) => {
-      const typeMap = {
-        0: 'warning',
-        1: 'success',
-        2: 'danger',
-        3: 'info'
-      }
-      return typeMap[status] || 'info'
-    }
-    
-    const getStatusText = (status) => {
-      const textMap = {
-        0: '待审核',
-        1: '已通过',
-        2: '已拒绝',
-        3: '已取消'
-      }
-      return textMap[status] || '未知'
-    }
-    
-    const formatDateTime = (dateTime) => {
-      return new Date(dateTime).toLocaleString('zh-CN')
-    }
-    
-    const loadReservations = async () => {
-      try {
-        console.log('正在加载我的预约列表...') // 调试日志
-        const response = await api.get('/reservation/my', {
-          params: { userId: userStore.user.id }
-        })
-        console.log('我的预约响应:', response) // 调试日志
-        
-        if (response.code === 200) {
-          reservations.value = response.data
-          console.log('我的预约数据:', reservations.value) // 调试日志
-        }
-      } catch (error) {
-        ElMessage.error('加载预约记录失败')
-        console.error('Error loading reservations:', error)
-      }
-    }
-    
-    const loadAvailableRooms = async () => {
-      try {
-        const response = await api.get('/room/all')
-        if (response.code === 200) {
-          availableRooms.value = response.data
-          console.log('可用会议室列表:', availableRooms.value)
-        }
-      } catch (error) {
-        console.error('加载会议室列表错误:', error)
-        ElMessage.error('加载会议室列表失败')
-      }
-    }
-    
-    const cancelReservation = async (reservation) => {
-      try {
-        await ElMessageBox.confirm('确定要取消这个预约吗？', '提示', {
-          confirmButtonText: '确定',
-          cancelButtonText: '取消',
-          type: 'warning'
-        })
-        
-        const response = await api.post('/reservation/cancel', {
-          id: reservation.id,
-          userId: userStore.user.id
-        })
-        
-        if (response.code === 200) {
-          ElMessage.success('预约已取消')
-          loadReservations()
-        } else {
-          ElMessage.error(response.message)
-        }
-      } catch (error) {
-        if (error !== 'cancel') {
-          ElMessage.error('取消预约失败')
-        }
-      }
-    }
-    
-    onMounted(() => {
-      loadReservations()
-      loadAvailableRooms()
-    })
-    
-    return {
-      reservations,
-      availableRooms,
-      statusFilter,
-      roomFilter,
-      searchText,
-      filteredReservations,
-      getStatusType,
-      getStatusText,
-      formatDateTime,
-      cancelReservation,
-      goHome
-    }
+    reservations.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    console.error('加载预约记录失败:', err)
+  } finally {
+    loading.value = false
   }
 }
+
+async function cancelReservation(row) {
+  try {
+    await ElMessageBox.confirm('确定要取消这个预约吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+
+    await api.post('/reservation/cancel', {
+      id: row.id,
+      userId: userStore.user.id
+    })
+
+    ElMessage.success('预约已取消')
+    loadReservations()
+  } catch (err) {
+    // 'cancel' or 'close' means user dismissed the dialog
+    if (err && (err === 'cancel' || err === 'close')) return
+    console.error('取消预约失败:', err)
+  }
+}
+
+onMounted(() => {
+  loadReservations()
+  window.addEventListener('resize', onResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
+})
 </script>
 
 <style scoped>
-.my-reservations {
-  padding-top: 30px;
-  padding-left: 30px;
-  padding-right: 30px;
+.my-reservations-page {
+  padding: var(--space-6);
+  max-width: var(--content-max-width);
+  margin: 0 auto;
 }
 
-.my-reservations h2 {
-  margin-bottom: 0;
-  color: #333;
+.my-reservations-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
-.page-header {
+.my-reservations-page__tabs {
+  flex-shrink: 0;
+}
+
+.my-reservations-page__search {
+  flex: 1;
+  min-width: 200px;
+  max-width: 320px;
+}
+
+/* Table */
+.my-reservations-page__table {
+  width: 100%;
+}
+
+.time-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+}
+
+.time-cell__sep {
+  color: var(--color-text-placeholder);
+}
+
+.audit-remark {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.audit-remark--empty {
+  color: var(--color-text-placeholder);
+}
+
+.action-empty {
+  color: var(--color-text-placeholder);
+}
+
+/* Mobile cards */
+.my-reservations-page__cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.reservation-card {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.reservation-card__header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--color-border-light);
 }
 
-.filter-section {
+.reservation-card__title {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-right: var(--space-3);
+}
+
+.reservation-card__body {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.reservation-card__row {
   display: flex;
   align-items: center;
-  margin-bottom: 20px;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.reservation-card__remark {
+  align-items: flex-start;
+}
+
+.remark-label {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.reservation-card__actions {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border-light);
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+  .my-reservations-page__filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .my-reservations-page__tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .my-reservations-page__search {
+    max-width: none;
+  }
 }
 </style>

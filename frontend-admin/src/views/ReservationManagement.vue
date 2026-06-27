@@ -1,29 +1,38 @@
 <template>
   <div class="reservation-management">
-    <div class="header">
-      <h2>预约管理</h2>
-      <div class="header-actions">
-        <!-- 状态筛选 -->
-        <el-select
+    <!-- Page Header -->
+    <div class="page-header">
+      <AppPageHeader title="预约管理" />
+    </div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <!-- Status pills -->
+      <div class="status-pills">
+        <el-radio-group
           v-model="statusFilter"
-          placeholder="按状态筛选"
-          style="width: 120px; margin-right: 10px;"
-          clearable
+          class="pill-group"
+          @change="onFilterChange"
         >
-          <el-option label="所有状态" value="" />
-          <el-option label="待审核" :value="0" />
-          <el-option label="已通过" :value="1" />
-          <el-option label="已拒绝" :value="2" />
-          <el-option label="已取消" :value="3" />
-        </el-select>
-        
-        <!-- 会议室筛选 -->
+          <el-radio-button
+            v-for="opt in statusOptions"
+            :key="opt.value"
+            :value="opt.value"
+            class="pill-btn"
+          >
+            {{ opt.label }}
+          </el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <div class="filter-controls">
+        <!-- Room filter -->
         <el-select
           v-model="roomFilter"
           filterable
           clearable
           placeholder="按会议室筛选"
-          style="width: 200px; margin-right: 10px;"
+          class="filter-select"
         >
           <el-option label="所有会议室" value="" />
           <el-option
@@ -33,326 +42,432 @@
             :value="room.id"
           />
         </el-select>
-        
-        <!-- 搜索框 -->
-        <el-input
+
+        <!-- Text search -->
+        <AppSearchInput
           v-model="searchText"
           placeholder="搜索会议主题、预约人、描述"
-          style="width: 250px;"
-          clearable
-        >
-          <template #prefix>
-            <el-icon><search /></el-icon>
-          </template>
-        </el-input>
+          class="search-input"
+        />
       </div>
     </div>
-    
-    <el-table :data="filteredReservations" style="width: 100%">
-      <el-table-column prop="title" label="会议主题" />
-      <el-table-column prop="roomName" label="会议室" />
-      <el-table-column prop="userName" label="预约人" />
-      <el-table-column prop="description" label="会议描述" width="200">
-        <template #default="scope">
-          <span v-if="scope.row.description" :title="scope.row.description" class="description-text">
-            {{ scope.row.description.length > 30 ? scope.row.description.substring(0, 30) + '...' : scope.row.description }}
-          </span>
-          <span v-else style="color: #999;">-</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="startTime" label="开始时间">
-        <template #default="scope">
-          {{ formatDateTime(scope.row.startTime) }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="endTime" label="结束时间">
-        <template #default="scope">
-          {{ formatDateTime(scope.row.endTime) }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="attendeeCount" label="参会人数" />
-      <el-table-column prop="status" label="状态">
-        <template #default="scope">
-          <el-tag :type="getStatusType(scope.row.status)">
-            {{ getStatusText(scope.row.status) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="auditRemark" label="审核备注" width="200">
-        <template #default="scope">
-          <span v-if="scope.row.auditRemark" :title="scope.row.auditRemark" class="remark-text">
-            {{ scope.row.auditRemark.length > 30 ? scope.row.auditRemark.substring(0, 30) + '...' : scope.row.auditRemark }}
-          </span>
-          <span v-else style="color: #999;">-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作">
-        <template #default="scope">
-          <el-button
-            v-if="scope.row.status === 0"
-            type="success"
-            size="small"
-            @click="auditReservation(scope.row, 1)"
-          >
+
+    <!-- Loading State -->
+    <AppLoadingSkeleton
+      v-if="loading"
+      variant="table"
+    />
+
+    <!-- Empty State -->
+    <AppEmptyState
+      v-else-if="filteredReservations.length === 0"
+      description="暂无预约记录"
+    />
+
+    <!-- Desktop Table -->
+    <div v-else-if="isDesktop" class="table-wrapper">
+      <el-table
+        :data="filteredReservations"
+        stripe
+        style="width: 100%"
+        row-key="id"
+        class="reservation-table"
+      >
+        <el-table-column prop="title" label="会议主题" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="roomName" label="会议室" width="130" show-overflow-tooltip />
+        <el-table-column prop="userName" label="预约人" width="100" />
+        <el-table-column prop="description" label="描述" min-width="160">
+          <template #default="{ row }">
+            <span
+              v-if="row.description"
+              :title="row.description"
+              class="truncate-text"
+            >
+              {{ truncateText(row.description, 30) }}
+            </span>
+            <span v-else class="empty-value">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="开始时间" width="160">
+          <template #default="{ row }">
+            {{ formatDateTime(row.startTime) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="结束时间" width="160">
+          <template #default="{ row }">
+            {{ formatDateTime(row.endTime) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="attendeeCount" label="参会人数" width="80" align="center" />
+        <el-table-column label="状态" width="90" align="center">
+          <template #default="{ row }">
+            <AppStatusTag
+              :status="row.status"
+              :map="RESERVATION_STATUS_MAP"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="审核备注" width="140">
+          <template #default="{ row }">
+            <span
+              v-if="row.auditRemark"
+              :title="row.auditRemark"
+              class="truncate-text"
+            >
+              {{ truncateText(row.auditRemark, 15) }}
+            </span>
+            <span v-else class="empty-value">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="160" align="center" fixed="right">
+          <template #default="{ row }">
+            <template v-if="row.status === RESERVATION_STATUS.PENDING">
+              <el-button
+                type="success"
+                size="small"
+                plain
+                @click="openAuditDialog(row, 1)"
+              >
+                通过
+              </el-button>
+              <el-button
+                type="danger"
+                size="small"
+                plain
+                @click="openAuditDialog(row, 2)"
+              >
+                拒绝
+              </el-button>
+            </template>
+            <span v-else class="empty-value">-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div v-else class="mobile-list">
+      <div
+        v-for="reservation in filteredReservations"
+        :key="reservation.id"
+        class="mobile-card"
+      >
+        <div class="mobile-card-header">
+          <span class="mobile-card-title">{{ reservation.title }}</span>
+          <AppStatusTag
+            :status="reservation.status"
+            :map="RESERVATION_STATUS_MAP"
+          />
+        </div>
+        <div class="mobile-card-body">
+          <div class="mobile-card-row">
+            <span class="mobile-label">会议室：</span>
+            <span>{{ reservation.roomName }}</span>
+          </div>
+          <div class="mobile-card-row">
+            <span class="mobile-label">预约人：</span>
+            <span>{{ reservation.userName }}</span>
+          </div>
+          <div class="mobile-card-row">
+            <span class="mobile-label">时间：</span>
+            <span>{{ formatDateTime(reservation.startTime) }} ~ {{ formatDateTime(reservation.endTime) }}</span>
+          </div>
+          <div class="mobile-card-row">
+            <span class="mobile-label">参会人数：</span>
+            <span>{{ reservation.attendeeCount }}人</span>
+          </div>
+          <div v-if="reservation.auditRemark" class="mobile-card-row">
+            <span class="mobile-label">备注：</span>
+            <span>{{ reservation.auditRemark }}</span>
+          </div>
+        </div>
+        <div v-if="reservation.status === RESERVATION_STATUS.PENDING" class="mobile-card-actions">
+          <el-button type="success" size="small" plain @click="openAuditDialog(reservation, 1)">
             通过
           </el-button>
-          <el-button
-            v-if="scope.row.status === 0"
-            type="danger"
-            size="small"
-            @click="auditReservation(scope.row, 2)"
-          >
+          <el-button type="danger" size="small" plain @click="openAuditDialog(reservation, 2)">
             拒绝
           </el-button>
-          <span v-if="scope.row.status !== 0">-</span>
-        </template>
-      </el-table-column>
-    </el-table>
-    
-    <!-- 审核对话框 -->
-    <el-dialog
-      title="审核预约"
-      v-model="auditDialogVisible"
-      width="600px"
-    >
-      <el-form :model="auditForm" ref="auditFormRef" label-width="100px">
-        <el-form-item label="会议主题">
-          <span>{{ currentReservation?.title }}</span>
-        </el-form-item>
-        <el-form-item label="会议描述">
-          <span v-if="currentReservation?.description" style="color: #666; line-height: 1.5;">
-            {{ currentReservation.description }}
-          </span>
-          <span v-else style="color: #999;">-</span>
-        </el-form-item>
-        <el-form-item label="预约人">
-          <span>{{ currentReservation?.userName }}</span>
-        </el-form-item>
-        <el-form-item label="会议室">
-          <span>{{ currentReservation?.roomName }}</span>
-        </el-form-item>
-        <el-form-item label="时间">
-          <span>{{ formatDateTime(currentReservation?.startTime) }} - {{ formatDateTime(currentReservation?.endTime) }}</span>
-        </el-form-item>
-        <el-form-item label="参会人数">
-          <span>{{ currentReservation?.attendeeCount || 1 }}人</span>
-        </el-form-item>
-        <el-form-item label="审核结果" prop="status">
-          <el-radio-group v-model="auditForm.status">
-            <el-radio :label="1">通过</el-radio>
-            <el-radio :label="2">拒绝</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="审核备注" prop="remark">
-          <el-input
-            v-model="auditForm.remark"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入审核备注（可选）"
-          />
-        </el-form-item>
-      </el-form>
-      
-      <template #footer>
-        <el-button @click="auditDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleAudit" :loading="loading">
-          确定
-        </el-button>
-      </template>
-    </el-dialog>
+        </div>
+      </div>
+    </div>
+
+    <!-- Audit Dialog -->
+    <AuditDialog
+      :visible="auditDialogVisible"
+      :reservation="auditingReservation"
+      @update:visible="auditDialogVisible = $event"
+      @audited="loadReservations"
+    />
   </div>
 </template>
 
-<script>
-import { ref, reactive, onMounted, computed } from 'vue'
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../utils/api'
-import { ElMessage } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { RESERVATION_STATUS, RESERVATION_STATUS_MAP } from '../utils/constants'
+import { formatDateTime, truncateText } from '../utils/helpers'
+import AuditDialog from '../components/reservations/AuditDialog.vue'
+import AppPageHeader from '../components/common/AppPageHeader.vue'
+import AppCard from '../components/common/AppCard.vue'
+import AppStatusTag from '../components/common/AppStatusTag.vue'
+import AppSearchInput from '../components/common/AppSearchInput.vue'
+import AppLoadingSkeleton from '../components/common/AppLoadingSkeleton.vue'
+import AppEmptyState from '../components/common/AppEmptyState.vue'
 
-export default {
-  name: 'ReservationManagement',
-  setup() {
-    const reservations = ref([])
-    const availableRooms = ref([])
-    const roomFilter = ref('')
-    const statusFilter = ref('')
-    const searchText = ref('')
-    const auditDialogVisible = ref(false)
-    const loading = ref(false)
-    const auditFormRef = ref()
-    const currentReservation = ref(null)
-    
-    const auditForm = reactive({
-      status: 1,
-      remark: ''
-    })
-    
-    // 计算属性：综合筛选预约
-    const filteredReservations = computed(() => {
-      let filtered = reservations.value
-      
-      // 状态筛选
-      if (statusFilter.value !== '') {
-        filtered = filtered.filter(reservation => 
-          reservation.status === statusFilter.value
-        )
-      }
-      
-      // 会议室筛选
-      if (roomFilter.value) {
-        filtered = filtered.filter(reservation => 
-          reservation.roomId === roomFilter.value
-        )
-      }
-      
-      // 搜索筛选
-      if (searchText.value) {
-        const search = searchText.value.toLowerCase()
-        filtered = filtered.filter(reservation => 
-          (reservation.title && reservation.title.toLowerCase().includes(search)) ||
-          (reservation.userName && reservation.userName.toLowerCase().includes(search)) ||
-          (reservation.description && reservation.description.toLowerCase().includes(search)) ||
-          (reservation.roomName && reservation.roomName.toLowerCase().includes(search))
-        )
-      }
-      
-      return filtered
-    })
-    
-    const getStatusType = (status) => {
-      const typeMap = {
-        0: 'warning',
-        1: 'success',
-        2: 'danger',
-        3: 'info'
-      }
-      return typeMap[status] || 'info'
+const reservations = ref([])
+const availableRooms = ref([])
+const loading = ref(true)
+const statusFilter = ref('')
+const roomFilter = ref('')
+const searchText = ref('')
+const auditDialogVisible = ref(false)
+const auditingReservation = ref(null)
+
+// Responsive
+const windowWidth = ref(window.innerWidth)
+const isDesktop = computed(() => windowWidth.value >= 768)
+
+const onResize = () => {
+  windowWidth.value = window.innerWidth
+}
+
+// Status pill options
+const statusOptions = [
+  { label: '全部', value: '' },
+  { label: '待审核', value: RESERVATION_STATUS.PENDING },
+  { label: '已通过', value: RESERVATION_STATUS.APPROVED },
+  { label: '已拒绝', value: RESERVATION_STATUS.REJECTED },
+  { label: '已取消', value: RESERVATION_STATUS.CANCELLED }
+]
+
+// Filtered reservations
+const filteredReservations = computed(() => {
+  let result = reservations.value
+
+  // Status filter
+  if (statusFilter.value !== '') {
+    result = result.filter(r => r.status === statusFilter.value)
+  }
+
+  // Room filter
+  if (roomFilter.value) {
+    result = result.filter(r => r.roomId === roomFilter.value)
+  }
+
+  // Text search
+  if (searchText.value) {
+    const kw = searchText.value.toLowerCase()
+    result = result.filter(r =>
+      (r.title && r.title.toLowerCase().includes(kw)) ||
+      (r.userName && r.userName.toLowerCase().includes(kw)) ||
+      (r.roomName && r.roomName.toLowerCase().includes(kw)) ||
+      (r.description && r.description.toLowerCase().includes(kw))
+    )
+  }
+
+  return result
+})
+
+// Load data
+const loadReservations = async () => {
+  loading.value = true
+  try {
+    const res = await api.get('/reservation/all')
+    if (res.code === 200) {
+      reservations.value = res.data
+    } else {
+      console.error('加载预约列表失败:', res.message)
     }
-    
-    const getStatusText = (status) => {
-      const textMap = {
-        0: '待审核',
-        1: '已通过',
-        2: '已拒绝',
-        3: '已取消'
-      }
-      return textMap[status] || '未知'
-    }
-    
-    const formatDateTime = (dateTime) => {
-      return new Date(dateTime).toLocaleString('zh-CN')
-    }
-    
-    const loadReservations = async () => {
-      try {
-        console.log('正在加载预约列表...') // 调试日志
-        const response = await api.get('/reservation/all')
-        console.log('预约列表响应:', response) // 调试日志
-        
-        if (response.code === 200) {
-          reservations.value = response.data
-          console.log('预约数据:', reservations.value) // 调试日志
-          ElMessage.success(`加载了 ${response.data.length} 条预约记录`)
-        } else {
-          ElMessage.error(response.message || '加载预约列表失败')
-        }
-      } catch (error) {
-        console.error('加载预约列表错误:', error) // 调试日志
-        ElMessage.error(error.message || '加载预约列表失败')
-      }
-    }
-    
-    const loadAvailableRooms = async () => {
-      try {
-        const response = await api.get('/room/all')
-        if (response.code === 200) {
-          availableRooms.value = response.data
-          console.log('可用会议室列表:', availableRooms.value) // 调试日志
-        }
-      } catch (error) {
-        console.error('加载会议室列表错误:', error) // 调试日志
-        ElMessage.error('加载会议室列表失败')
-      }
-    }
-    
-    const auditReservation = (reservation, status) => {
-      currentReservation.value = reservation
-      auditForm.status = status
-      auditForm.remark = reservation.auditRemark || ''
-      auditDialogVisible.value = true
-    }
-    
-    const handleAudit = async () => {
-      loading.value = true
-      try {
-        const response = await api.post('/reservation/audit', {
-          id: currentReservation.value.id,
-          status: auditForm.status,
-          remark: auditForm.remark
-        })
-        
-        if (response.code === 200) {
-          ElMessage.success('审核完成')
-          auditDialogVisible.value = false
-          loadReservations()
-        } else {
-          ElMessage.error(response.message)
-        }
-      } catch (error) {
-        ElMessage.error('审核失败')
-      } finally {
-        loading.value = false
-      }
-    }
-    
-    onMounted(() => {
-      loadReservations()
-      loadAvailableRooms()
-    })
-    
-    return {
-      reservations,
-      availableRooms,
-      roomFilter,
-      statusFilter,
-      searchText,
-      filteredReservations,
-      auditDialogVisible,
-      loading,
-      auditFormRef,
-      currentReservation,
-      auditForm,
-      getStatusType,
-      getStatusText,
-      formatDateTime,
-      auditReservation,
-      handleAudit
-    }
+  } catch (err) {
+    console.error('加载预约列表错误:', err)
+  } finally {
+    loading.value = false
   }
 }
+
+const loadAvailableRooms = async () => {
+  try {
+    const res = await api.get('/room/all')
+    if (res.code === 200) {
+      availableRooms.value = res.data
+    }
+  } catch (err) {
+    console.error('加载会议室列表错误:', err)
+  }
+}
+
+const onFilterChange = () => {
+  // placeholdler for future use
+}
+
+// Audit dialog
+const openAuditDialog = (reservation, presetStatus) => {
+  auditingReservation.value = { ...reservation }
+  auditDialogVisible.value = true
+}
+
+onMounted(() => {
+  window.addEventListener('resize', onResize)
+  loadReservations()
+  loadAvailableRooms()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', onResize)
+})
 </script>
 
 <style scoped>
-.reservation-management h2 {
-  margin-bottom: 20px;
-  color: #333;
+.reservation-management {
+  padding: var(--space-6);
+  max-width: var(--content-max-width, 1400px);
+  margin: 0 auto;
 }
 
-.header {
+.page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
 }
 
-.header-actions {
+/* Filter bar */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pill-group :deep(.el-radio-button__inner) {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-size-sm, 14px);
+  border-radius: var(--radius-full, 9999px) !important;
+  border: 1px solid var(--color-border, #E5E7EB);
+  background: var(--color-bg-white, #FFFFFF);
+  color: var(--color-text-secondary, #6B7280);
+  white-space: nowrap;
+}
+
+.pill-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
+  background: var(--color-primary-light, #DBEAFE);
+  color: var(--color-primary, #2563EB);
+  border-color: var(--color-primary, #2563EB);
+  box-shadow: none;
+}
+
+.pill-group :deep(.el-radio-button:not(.is-active) .el-radio-button__inner:hover) {
+  color: var(--color-primary, #2563EB);
+  border-color: var(--color-primary, #2563EB);
+}
+
+.filter-controls {
   display: flex;
   align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
-.description-text,
-.remark-text {
-  cursor: help;
-  line-height: 1.4;
+.filter-select {
+  width: 180px;
+}
+
+.search-input {
+  width: 260px;
+}
+
+/* Table */
+.table-wrapper {
+  background: var(--color-bg-card, #FFFFFF);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+  overflow: hidden;
+}
+
+.reservation-table :deep(.el-table__header th) {
+  background: var(--color-bg, #F1F5F9);
+  color: var(--color-text-secondary, #6B7280);
+  font-weight: 600;
+  font-size: var(--font-size-sm, 14px);
+}
+
+.truncate-text {
+  display: inline-block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty-value {
+  color: var(--color-text-placeholder, #9CA3AF);
+}
+
+/* Mobile cards */
+.mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.mobile-card {
+  background: var(--color-bg-card, #FFFFFF);
+  border-radius: var(--radius-lg, 12px);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05));
+  padding: var(--space-4);
+}
+
+.mobile-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.mobile-card-title {
+  font-size: var(--font-size-base, 16px);
+  font-weight: 600;
+  color: var(--color-text-primary, #111827);
+  flex: 1;
+}
+
+.mobile-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm, 14px);
+  color: var(--color-text-primary, #111827);
+}
+
+.mobile-card-row {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.mobile-label {
+  color: var(--color-text-secondary, #6B7280);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mobile-card-actions {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-light, #F3F4F6);
+  display: flex;
+  gap: var(--space-2);
 }
 </style>

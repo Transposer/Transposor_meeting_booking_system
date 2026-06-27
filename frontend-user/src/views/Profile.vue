@@ -1,330 +1,364 @@
 <template>
-  <div class="profile-container">
-    <div class="profile-header">
-      <h2>个人中心</h2>
-      <p>管理您的个人信息和账户设置</p>
-    </div>
-    
+  <div class="profile-page">
+    <AppPageHeader title="个人中心" subtitle="管理您的个人信息和账户设置" />
+
     <div class="profile-content">
-      <el-card class="profile-card">
+      <!-- ===== Profile Info Card ===== -->
+      <AppCard>
         <template #header>
-          <div class="card-header">
-            <span>基本信息</span>
-          </div>
+          <span>基本信息</span>
         </template>
-        
-        <div class="user-info">
-          <div class="avatar-section">
-            <el-avatar :size="80" :src="userInfo.avatar" :alt="userInfo.realName">
-              {{ userInfo.realName ? userInfo.realName.charAt(0) : 'U' }}
+
+        <!-- Avatar Section -->
+        <div class="profile-avatar-section">
+          <div class="avatar-wrapper">
+            <el-avatar :size="80" shape="circle" class="profile-avatar">
+              {{ avatarLetter }}
             </el-avatar>
-            <div class="avatar-info">
-              <h3>{{ userInfo.realName || userInfo.username }}</h3>
-              <p>{{ userInfo.email || '未设置邮箱' }}</p>
+            <div class="avatar-overlay" @click="onAvatarClick">
+              <el-icon :size="20"><Camera /></el-icon>
             </div>
           </div>
-          
-          <el-form :model="userInfo" label-width="100px" class="info-form">
-            <el-form-item label="用户名">
-              <el-input v-model="userInfo.username" placeholder="请输入用户名" disabled></el-input>
-              <span class="form-tip">用户名不可修改</span>
-            </el-form-item>
-            <el-form-item label="真实姓名">
-              <el-input v-model="userInfo.realName" placeholder="请输入真实姓名"></el-input>
-            </el-form-item>
-            <el-form-item label="邮箱">
-              <el-input v-model="userInfo.email" placeholder="请输入邮箱"></el-input>
-            </el-form-item>
-            <el-form-item label="手机号">
-              <el-input v-model="userInfo.phone" placeholder="请输入手机号"></el-input>
-            </el-form-item>
-            <el-form-item label="角色">
-              <el-input v-model="userInfo.role" placeholder="请输入角色" disabled></el-input>
-              <span class="form-tip">角色不可修改</span>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" @click="saveProfile">保存修改</el-button>
-              <el-button @click="resetForm">重置</el-button>
-            </el-form-item>
-          </el-form>
+          <div class="avatar-info">
+            <h3 class="avatar-name">{{ userStore.user?.realName || userStore.user?.username }}</h3>
+            <el-tag
+              :type="userTypeInfo?.type || 'info'"
+              size="small"
+              effect="plain"
+            >
+              {{ userTypeInfo?.text || '未知' }}
+            </el-tag>
+          </div>
         </div>
-      </el-card>
-      
-      <el-card class="profile-card">
+
+        <!-- Info Form -->
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-width="80px"
+          class="info-form"
+        >
+          <el-form-item label="用户名">
+            <el-input v-model="form.username" disabled />
+            <span class="form-hint">用户名不可修改</span>
+          </el-form-item>
+
+          <el-form-item label="姓名" prop="realName">
+            <el-input v-model="form.realName" placeholder="请输入真实姓名" />
+          </el-form-item>
+
+          <el-form-item label="邮箱" prop="email">
+            <el-input v-model="form.email" placeholder="请输入邮箱地址" />
+          </el-form-item>
+
+          <el-form-item label="手机" prop="phone">
+            <el-input v-model="form.phone" placeholder="请输入手机号码" />
+          </el-form-item>
+
+          <el-form-item>
+            <div class="form-actions">
+              <el-button type="primary" :loading="saving" @click="handleSave">
+                {{ saving ? '保存中...' : '保存修改' }}
+              </el-button>
+              <el-button @click="handleReset">重置</el-button>
+            </div>
+          </el-form-item>
+        </el-form>
+      </AppCard>
+
+      <!-- ===== Account Security Card ===== -->
+      <AppCard>
         <template #header>
-          <div class="card-header">
-            <span>账户安全</span>
-          </div>
+          <span>账户安全</span>
         </template>
-        
-        <div class="security-options">
+
+        <div class="security-items">
           <div class="security-item">
-            <span class="security-label">修改密码</span>
-            <el-button type="text" @click="showChangePassword = true">修改</el-button>
+            <div class="security-item-left">
+              <el-icon class="security-icon"><Lock /></el-icon>
+              <div>
+                <span class="security-label">登录密码</span>
+                <p class="security-desc">定期更换密码可以提高账户安全性</p>
+              </div>
+            </div>
+            <el-button type="primary" plain size="small" @click="openPasswordDialog">
+              修改密码
+            </el-button>
           </div>
         </div>
-      </el-card>
+      </AppCard>
     </div>
-    
-    <!-- 修改密码对话框 -->
-    <el-dialog v-model="showChangePassword" title="修改密码" width="400px">
-      <el-form :model="passwordForm" :rules="passwordRules" ref="passwordFormRef" label-width="80px">
-        <el-form-item label="原密码" prop="oldPassword">
-          <el-input type="password" v-model="passwordForm.oldPassword" placeholder="请输入原密码"></el-input>
-        </el-form-item>
-        <el-form-item label="新密码" prop="newPassword">
-          <el-input type="password" v-model="passwordForm.newPassword" placeholder="请输入新密码"></el-input>
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirmPassword">
-          <el-input type="password" v-model="passwordForm.confirmPassword" placeholder="请再次输入新密码"></el-input>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="showChangePassword = false">取消</el-button>
-        <el-button type="primary" @click="changePassword">确认修改</el-button>
-      </template>
-    </el-dialog>
+
+    <!-- Password Change Dialog -->
+    <PasswordChangeDialog ref="passwordDialogRef" @success="onPasswordChanged" />
   </div>
 </template>
 
-<script>
-import { ref, onMounted, reactive } from 'vue'
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
 import api from '../utils/api'
+import { USER_TYPE_MAP } from '../utils/constants'
+import { Camera, Lock } from '@element-plus/icons-vue'
+import AppPageHeader from '../components/common/AppPageHeader.vue'
+import AppCard from '../components/common/AppCard.vue'
+import PasswordChangeDialog from '../components/common/PasswordChangeDialog.vue'
 
-export default {
-  name: 'Profile',
-  setup() {
-    const userStore = useUserStore()
-    
-    // 使用响应式对象创建可编辑的用户信息表单
-    const userInfo = reactive({
-      username: '',
-      realName: '',
-      email: '',
-      phone: '',
-      role: '',
-      avatar: ''
-    })
-    
-    const showChangePassword = ref(false)
-    const passwordForm = ref({
-      oldPassword: '',
-      newPassword: '',
-      confirmPassword: ''
-    })
-    
-    const passwordRules = {
-      oldPassword: [
-        { required: true, message: '请输入原密码', trigger: 'blur' }
-      ],
-      newPassword: [
-        { required: true, message: '请输入新密码', trigger: 'blur' },
-        { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
-      ],
-      confirmPassword: [
-        { required: true, message: '请确认密码', trigger: 'blur' },
-        {
-          validator: (rule, value, callback) => {
-            if (value !== passwordForm.value.newPassword) {
-              callback(new Error('两次输入密码不一致'))
-            } else {
-              callback()
-            }
-          },
-          trigger: 'blur'
-        }
-      ]
+const userStore = useUserStore()
+
+const formRef = ref()
+const saving = ref(false)
+const passwordDialogRef = ref()
+
+/* ===== Form State ===== */
+const form = reactive({
+  username: '',
+  realName: '',
+  email: '',
+  phone: ''
+})
+
+const rules = {
+  realName: [
+    { required: true, message: '请输入真实姓名', trigger: 'blur' }
+  ],
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' }
+  ],
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' }
+  ]
+}
+
+/* ===== Computed ===== */
+const avatarLetter = computed(() => {
+  const name = userStore.user?.realName || userStore.user?.username || ''
+  return name ? name.charAt(0).toUpperCase() : 'U'
+})
+
+const userTypeInfo = computed(() => {
+  const ut = userStore.user?.userType
+  return ut !== undefined ? (USER_TYPE_MAP[ut] || null) : null
+})
+
+/* ===== Load User Data ===== */
+const loadUserInfo = () => {
+  const u = userStore.user
+  if (!u) return
+  form.username = u.username || ''
+  form.realName = u.realName || ''
+  form.email = u.email || ''
+  form.phone = u.phone || ''
+}
+
+/* ===== Save Profile ===== */
+const handleSave = async () => {
+  if (!formRef.value) return
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  saving.value = true
+  try {
+    const updateData = {
+      realName: form.realName,
+      email: form.email,
+      phone: form.phone
     }
-    
-    // 加载用户信息到表单
-    const loadUserInfo = () => {
-      if (userStore.user) {
-        userInfo.username = userStore.user.username || ''
-        userInfo.realName = userStore.user.realName || ''
-        userInfo.email = userStore.user.email || ''
-        userInfo.phone = userStore.user.phone || ''
-        // 根据用户类型设置角色显示
-        userInfo.role = userStore.user?.userType === 1 ? '管理员' : '普通用户'
-        userInfo.avatar = userStore.user.avatar || ''
-      }
-    }
-    
-    // 保存个人信息到后端
-    const saveProfile = async () => {
-      try {
-        const updateData = {
-          realName: userInfo.realName,
-          email: userInfo.email,
-          phone: userInfo.phone
-        }
-        
-        const response = await api.put('/user/update-info', updateData)
-        if (response.code === 200) {
-          // 更新本地存储的用户信息
-          const updatedUser = { ...userStore.user, ...updateData }
-          userStore.setUser(updatedUser)
-          
-          ElMessage.success('个人信息保存成功')
-        } else {
-          ElMessage.error(response.message || '保存失败')
-        }
-      } catch (error) {
-        ElMessage.error('保存失败: ' + (error.message || '网络错误'))
-      }
-    }
-    
-    // 重置表单
-    const resetForm = () => {
-      // 重新加载用户信息
-      loadUserInfo()
-    }
-    
-    // 修改密码
-    const changePassword = async () => {
-      try {
-        const response = await api.put('/user/change-password', {
-          oldPassword: passwordForm.value.oldPassword,
-          newPassword: passwordForm.value.newPassword
-        })
-        
-        if (response.code === 200) {
-          ElMessage.success('密码修改成功')
-          showChangePassword.value = false
-          passwordForm.value = {
-            oldPassword: '',
-            newPassword: '',
-            confirmPassword: ''
-          }
-        } else {
-          ElMessage.error(response.message || '密码修改失败')
-        }
-      } catch (error) {
-        ElMessage.error('密码修改失败: ' + (error.message || '网络错误'))
-      }
-    }
-    
-    onMounted(() => {
-      // 确保用户信息是最新的
-      userStore.loadUser().then(() => {
-        // 加载用户信息到表单
-        loadUserInfo()
-      })
-    })
-    
-    return {
-      userInfo,
-      showChangePassword,
-      passwordForm,
-      passwordRules,
-      saveProfile,
-      resetForm,
-      changePassword
-    }
+    await api.put('/user/update-info', updateData)
+    const updatedUser = { ...userStore.user, ...updateData }
+    userStore.setUser(updatedUser)
+    ElMessage.success('个人信息保存成功')
+  } catch {
+    // Error messages handled by API interceptor
+  } finally {
+    saving.value = false
   }
 }
+
+/* ===== Reset Form ===== */
+const handleReset = () => {
+  loadUserInfo()
+  formRef.value?.clearValidate()
+}
+
+/* ===== Password Change ===== */
+const openPasswordDialog = () => {
+  passwordDialogRef.value?.open()
+}
+
+const onPasswordChanged = () => {
+  ElMessage.success('密码修改成功')
+}
+
+/* ===== Avatar Upload Placeholder ===== */
+const onAvatarClick = () => {
+  ElMessage.info('头像上传功能开发中')
+}
+
+/* ===== Mount ===== */
+onMounted(async () => {
+  try {
+    await userStore.loadUser()
+  } catch {
+    // Silent fail — store already handles errors
+  }
+  loadUserInfo()
+})
 </script>
 
 <style scoped>
-.profile-container {
-  max-width: 800px;
+.profile-page {
+  max-width: 720px;
   margin: 0 auto;
 }
 
-.profile-header {
-  text-align: center;
-  margin-bottom: 30px;
-}
-
-.profile-header h2 {
-  color: #303133;
-  margin-bottom: 10px;
-}
-
-.profile-header p {
-  color: #909399;
-}
-
 .profile-content {
-  display: grid;
-  gap: 20px;
-}
-
-.profile-card {
-  margin-bottom: 20px;
-}
-
-.card-header {
-  font-size: 16px;
-  font-weight: bold;
-}
-
-.user-info {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-6);
 }
 
-.avatar-section {
+/* ===== Avatar Section ===== */
+.profile-avatar-section {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 20px;
-  background-color: #f5f7fa;
-  border-radius: 8px;
+  gap: var(--space-6);
+  padding-bottom: var(--space-6);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border-light);
 }
 
-.avatar-info h3 {
-  margin: 0 0 5px 0;
-  color: #303133;
+.avatar-wrapper {
+  position: relative;
+  flex-shrink: 0;
 }
 
-.avatar-info p {
-  margin: 0;
-  color: #909399;
+.profile-avatar {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: var(--font-size-2xl);
 }
 
-.info-form {
-  margin-top: 20px;
+.avatar-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
 }
 
-.form-tip {
-  font-size: 12px;
-  color: #909399;
-  margin-left: 10px;
+.avatar-wrapper:hover .avatar-overlay {
+  opacity: 1;
 }
 
-.security-options {
+.avatar-info {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: var(--space-2);
+}
+
+.avatar-name {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+/* ===== Form ===== */
+.info-form {
+  width: 100%;
+}
+
+.form-hint {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-placeholder);
+  margin-left: var(--space-2);
+}
+
+.form-actions {
+  display: flex;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+/* ===== Security Section ===== */
+.security-items {
+  display: flex;
+  flex-direction: column;
 }
 
 .security-item {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid #ebeef5;
+  justify-content: space-between;
+  padding: var(--space-4) 0;
+}
+
+.security-item-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.security-icon {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-secondary);
+  background: var(--color-info-light);
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
 }
 
 .security-label {
-  font-weight: 500;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  display: block;
 }
 
-.security-item:last-child {
-  border-bottom: none;
+.security-desc {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  margin: var(--space-1) 0 0;
 }
 
-@media (max-width: 768px) {
-  .profile-container {
-    padding: 0 10px;
+/* ===== Mobile Responsive ===== */
+@media (max-width: 640px) {
+  .profile-page {
+    padding: 0 var(--space-4);
   }
-  
-  .avatar-section {
+
+  .profile-avatar-section {
     flex-direction: column;
     text-align: center;
+  }
+
+  .avatar-info {
+    align-items: center;
+  }
+
+  .security-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .security-item-left {
+    width: 100%;
+  }
+
+  .form-hint {
+    display: none;
   }
 }
 </style>

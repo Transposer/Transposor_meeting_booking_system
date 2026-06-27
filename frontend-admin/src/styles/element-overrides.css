@@ -1,0 +1,125 @@
+/* Element Plus Theme Overrides */
+:root {
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: #60A5FA;
+  --el-color-primary-light-5: #93C5FD;
+  --el-color-primary-light-7: #BFDBFE;
+  --el-color-primary-light-8: #DBEAFE;
+  --el-color-primary-light-9: #EFF6FF;
+  --el-color-primary-dark-2: var(--color-primary-dark);
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-info: var(--color-info);
+  --el-border-radius-base: var(--radius-md);
+  --el-border-radius-small: var(--radius-sm);
+  --el-font-family: var(--font-family);
+}
+
+/* Button overrides */
+.el-button--primary {
+  --el-button-bg-color: var(--color-primary);
+  --el-button-border-color: var(--color-primary);
+}
+.el-button--primary:hover {
+  --el-button-bg-color: var(--color-primary-dark);
+  --el-button-border-color: var(--color-primary-dark);
+}
+
+/* Card overrides */
+.el-card {
+  border-radius: var(--radius-lg) !important;
+  border: 1px solid var(--color-border) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+/* Table overrides */
+.el-table {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.el-table th.el-table__cell {
+  background-color: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
+
+/* Menu overrides */
+.el-menu {
+  border-right: none !important;
+}
+
+/* Input overrides */
+.el-input__wrapper {
+  border-radius: var(--radius-md) !important;
+  box-shadow: 0 0 0 1px var(--color-border) inset !important;
+}
+.el-input__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--color-border) inset !important;
+}
+.el-input__wrapper.is-focus {
+  box-shadow: 0 0 0 1px var(--color-primary) inset !important;
+}
+
+/* Dialog overrides */
+.el-dialog {
+  border-radius: var(--radius-xl) !important;
+}
+.el-dialog__header {
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--color-border-light);
+}
+.el-dialog__body {
+  padding: var(--space-6);
+}
+.el-dialog__footer {
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--color-border-light);
+}
+
+/* Tag overrides */
+.el-tag {
+  border-radius: var(--radius-full);
+  font-weight: 500;
+}
+
+/* Form overrides */
+.el-form-item__label {
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+/* Message box overrides */
+.el-message-box {
+  border-radius: var(--radius-xl);
+}
+
+/* Pagination */
+.el-pagination {
+  justify-content: center;
+  margin-top: var(--space-6);
+}
+
+/* Select dropdown */
+.el-select-dropdown__item {
+  border-radius: var(--radius-sm);
+}
+
+/* Date picker */
+.el-picker-panel {
+  border-radius: var(--radius-lg);
+}
+
+@media (max-width: 640px) {
+  .el-dialog {
+    width: 95% !important;
+    margin: 20px auto !important;
+  }
+  .el-message-box {
+    width: 90% !important;
+  }
+  .el-table {
+    font-size: var(--font-size-sm);
+  }
+}
