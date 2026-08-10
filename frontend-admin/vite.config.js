@@ -4,7 +4,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   server: {
-    port: 3001,
+    port: 3201,  // 注: 3001 在 Windows Hyper-V 动态端口排除范围内，无法监听
     host: '0.0.0.0',  // 添加这一行，允许局域网访问
     proxy: {
       '/api': {

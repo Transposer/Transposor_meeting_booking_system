@@ -1,0 +1,66 @@
+# 会议预约管理系统 - Docker 一键部署
+# 启动: docker compose up -d --build
+# 停止: docker compose down
+# 数据卷保留, 再次启动数据不丢失
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: meeting-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}   # 可用环境变量覆盖
+      MYSQL_DATABASE: meeting_management
+      TZ: Asia/Shanghai
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"   # 映射到 3307, 避免与本机已有 MySQL(3306) 冲突
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # 首次启动自动初始化
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: .
+    container_name: meeting-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/meeting_management?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      DB_USERNAME: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      JWT_SECRET: ${JWT_SECRET:-meeting-management-system-jwt-secret-key-2024}
+      FILE_UPLOAD_PATH: /app/uploads
+      TZ: Asia/Shanghai
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads-data:/app/uploads   # 会议室图片持久化
+
+  frontend-user:
+    build: ./frontend-user
+    container_name: meeting-frontend-user
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3200:80"
+
+  frontend-admin:
+    build: ./frontend-admin
+    container_name: meeting-frontend-admin
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3201:80"
+
+volumes:
+  mysql-data:
+  uploads-data:

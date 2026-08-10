@@ -1,0 +1,10 @@
+# 后端构建上下文排除项 (docker compose 后端 context 为项目根目录)
+target/
+**/node_modules/
+**/dist/
+.git/
+.idea/
+*.iml
+*.log
+logs/
+uploads/

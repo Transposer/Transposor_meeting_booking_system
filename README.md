@@ -28,7 +28,7 @@
 │       ├── config/                   # Spring 配置
 │       ├── common/                   # 通用类 (Result)
 │       └── util/                     # 工具类 (JWT)
-├── frontend-user/                    # 用户端 (端口 3000)
+├── frontend-user/                    # 用户端 (端口 3200)
 │   └── src/
 │       ├── views/                    # 页面组件
 │       ├── layouts/                  # 布局组件
@@ -37,7 +37,7 @@
 │       ├── stores/                   # Pinia 状态
 │       ├── utils/                    # 工具函数
 │       └── styles/                   # 设计系统
-├── frontend-admin/                   # 管理后台 (端口 3001)
+├── frontend-admin/                   # 管理后台 (端口 3201)
 │   └── src/（结构同用户端）
 ├── database/init.sql                 # 数据库初始化脚本
 └── pom.xml                           # Maven 配置
@@ -82,12 +82,12 @@ mvn spring-boot:run
 ### 4. 启动前端
 
 ```bash
-# 用户端 (端口 3000)
+# 用户端 (端口 3200)
 cd frontend-user
 npm install
 npm run dev
 
-# 管理后台 (端口 3001)
+# 管理后台 (端口 3201)
 cd frontend-admin
 npm install
 npm run dev
@@ -159,6 +159,63 @@ npm run dev
 | `meeting_reservation` | 预约表（会议室、用户、时间、状态、备注） |
 
 预约状态码：0-待审核 / 1-已通过 / 2-已拒绝 / 3-已取消
+
+## Docker 部署
+
+无需本地安装 Java/Node/MySQL，一条命令拉起全部服务（MySQL + 后端 + 两个前端）。
+
+### 前置条件
+
+- 安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/) 并启动
+
+### 一键启动 (Windows)
+
+```bat
+docker-start.bat    # 构建并启动
+docker-stop.bat     # 停止 (数据卷保留)
+```
+
+或手动执行：
+
+```bash
+# 构建并后台启动 (首次构建需下载镜像和依赖, 约 5-10 分钟)
+docker compose up -d --build
+
+# 查看日志
+docker compose logs -f
+
+# 停止
+docker compose down
+```
+
+### 服务与端口
+
+| 服务 | 容器端口 | 宿主机端口 | 说明 |
+|------|----------|-----------|------|
+| mysql | 3306 | 3307 | 避免与本机 MySQL(3306) 冲突；首次启动自动执行 `database/init.sql` |
+| backend | 8080 | 8080 | Spring Boot 后端 |
+| frontend-user | 80 | 3200 | 用户端 (Nginx) |
+| frontend-admin | 80 | 3201 | 管理后台 (Nginx) |
+
+> 前端使用 3200/3201 而非 3000/3001，是因为 Windows Hyper-V 动态端口排除范围 (2902-3101) 会占用后者。
+
+### 数据持久化
+
+- MySQL 数据保存在 `mysql-data` 卷，图片上传保存在 `uploads-data` 卷；`docker compose down` 不会丢失数据
+- 如需彻底删除： `docker compose down -v`
+
+### 配置覆盖 (环境变量)
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `MYSQL_ROOT_PASSWORD` | `123456` | 数据库密码 (后端自动同步) |
+| `JWT_SECRET` | 内置默认值 | JWT 签名密钥，生产环境务必覆盖 |
+
+示例：
+
+```bash
+MYSQL_ROOT_PASSWORD=你的密码 docker compose up -d --build
+```
 
 ## 部署
 
