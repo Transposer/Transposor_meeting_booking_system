@@ -1,6 +1,9 @@
 -- 会议预约管理系统 数据库初始化脚本
 -- 注意: 建表顺序必须先建被外键引用的表 (meeting_room, sys_user), 再建引用表 (meeting_reservation)
 
+-- 强制连接使用 utf8mb4, 避免容器内 mysql 客户端按 latin1 解码导致中文乱码
+SET NAMES utf8mb4;
+
 -- Table structure for table `meeting_room`
 DROP TABLE IF EXISTS `meeting_room`;
 CREATE TABLE `meeting_room` (
